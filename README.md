@@ -1,26 +1,41 @@
 # MyTorch
 
-**A deep-learning library written from scratch in NumPy, and checked against PyTorch.**
+**A deep-learning library built from scratch in NumPy, modelled on PyTorch.**
 
-MyTorch rebuilds the core of PyTorch to show how it works: layers, losses, optimizers and an
-automatic differentiation engine. It covers MLPs, convolutional and residual networks, recurrent
-networks with CTC, and the attention used in transformers. The library itself uses only NumPy,
-plus SciPy for one function (`erf`, in GELU).
+Frameworks like PyTorch hide most of deep learning behind a single call to `loss.backward()`.
+MyTorch opens that box. It implements the layers, loss functions, optimizers and automatic
+differentiation engine that modern neural networks rely on, using array operations and the chain
+rule. Its outputs and gradients are tested against PyTorch.
 
-I built it in pieces over the homeworks of **CMU 11-785, Introduction to Deep Learning
-(Fall 2026)**. This repository brings those pieces together into one package.
+The library covers the main families of neural networks: multilayer perceptrons, convolutional and
+residual networks, recurrent networks with CTC for speech, and the attention layers behind
+transformers. It was built as part of **11-785, Introduction to Deep Learning, at Carnegie Mellon
+University**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/library-map-dark.svg">
   <img alt="Map of the library. mytorch.nn holds core, regularisation, convolution, sequence and attention layers with hand-derived backward passes. mytorch.autograd holds the tape, gradient buffer, primitives, layers and gradcheck. Both feed the optimizers in mytorch.optim." src="assets/library-map-light.svg" width="100%">
 </picture>
 
+## Why build it from scratch
+
+Training any neural network comes down to four steps:
+
+1. **Forward:** compute a prediction, layer by layer.
+2. **Loss:** measure how wrong it is.
+3. **Backward:** work out how much each parameter contributed to the error.
+4. **Update:** move each parameter in the direction that reduces the error.
+
+The third step is the hard one, and it is the one frameworks automate. MyTorch implements it in two
+ways: with gradients derived by hand for every layer, and with an engine that derives them
+automatically.
+
 ## Two ways to compute a gradient
 
-The library has two APIs, which follow the order in which I learned the material.
+### By hand: `mytorch.nn`
 
-**`mytorch.nn`: derive it by hand.** Each layer has a hand-written `forward` and `backward`, based on
-the chain rule. Training calls the `backward` methods in reverse order.
+Each layer has a `forward` that computes its output and a `backward` that applies the chain rule to
+it. Training calls the `backward` methods in reverse order.
 
 ```python
 import numpy as np
@@ -47,8 +62,10 @@ for layer in reversed(layers):
 optimizer.step()
 ```
 
-**`mytorch.autograd`: let the engine derive it.** Layers only define `forward`. Each operation is
-recorded on a tape, which is then replayed in reverse.
+### Automatically: `mytorch.autograd`
+
+Here a layer only defines `forward`. The engine records every operation on a tape, then replays the
+tape in reverse to compute all the gradients. This is the idea behind PyTorch's autograd.
 
 ```python
 from mytorch.autograd import Autograd, nn as ann
@@ -68,8 +85,11 @@ engine.zero_grad()
 optimizer.zero_grad()
 ```
 
-[`examples/train_spiral.py`](examples/train_spiral.py) trains the same network both ways, from the
-same starting weights. The two runs agree to floating-point precision:
+### Both give the same answer
+
+[`examples/train_spiral.py`](examples/train_spiral.py) trains the same classifier with each API,
+from the same starting weights, to separate three interleaved spirals. The two runs agree to
+floating-point precision:
 
 ```text
 layers    first loss 1.1216   last loss 0.0028   test accuracy 99.7%
@@ -79,65 +99,73 @@ largest loss difference over 300 steps: 1.1e-16
 
 ## What is implemented
 
-| Area | MyTorch | PyTorch counterpart | First built in |
-|---|---|---|---|
-| Linear layer | `Linear` | `nn.Linear` | HW1 |
-| Activations | `Identity`, `Sigmoid`, `Tanh`, `ReLU`, `GELU`, `Swish` (learnable β), `Softmax` | `nn.ReLU`, `nn.GELU`, … | HW1, HW3 |
-| Losses | `MSELoss`, `CrossEntropyLoss` | same names | HW1 |
-| Optimizers | `SGD` with momentum, `Adam`, `AdamW` | `torch.optim` | HW1, HW1 bonus |
-| Normalisation | `BatchNorm1d`, `BatchNorm2d`, `LayerNorm1d`, `LayerNorm2d` | `nn.BatchNorm1d`, `nn.LayerNorm`, … | HW1, bonuses |
-| Dropout | `Dropout`, `Dropout2d` | same names | bonuses |
-| Autograd | `Autograd`, `functional`, `gradcheck`, taped layers | `torch.autograd` | HW1 autograd, later extended to convolutions |
-| Convolution | `Conv1d`, `Conv2d`, `ConvTranspose1d`, `ConvTranspose2d` | same names | HW2 |
-| Pooling, resampling | `MaxPool2d`, `MeanPool2d`, `Upsample*`, `Downsample*` | `nn.MaxPool2d`, `nn.AvgPool2d`, … | HW2, bonuses |
-| Recurrent | `RNNCell`, `GRUCell` | same names | HW3 |
-| CTC | `CTCLoss`, `GreedySearchDecoder`, `BeamSearchDecoder` | `nn.CTCLoss` | HW3 |
-| Attention | `ScaledDotProductAttention`, `MultiHeadAttention` | `F.scaled_dot_product_attention`, `nn.MultiheadAttention` | HW3 |
-| Shared-head attention | `GroupedQueryAttention`, `MultiQueryAttention` | no dedicated module | HW4 |
+| Area | MyTorch | PyTorch counterpart |
+|---|---|---|
+| Linear layer | `Linear` | `nn.Linear` |
+| Activations | `Identity`, `Sigmoid`, `Tanh`, `ReLU`, `GELU`, `Swish` (learnable β), `Softmax` | `nn.ReLU`, `nn.GELU`, … |
+| Losses | `MSELoss`, `CrossEntropyLoss`, `CTCLoss` | same names |
+| Optimizers | `SGD` with momentum, `Adam`, `AdamW` | `torch.optim` |
+| Normalisation | `BatchNorm1d`, `BatchNorm2d`, `LayerNorm1d`, `LayerNorm2d` | `nn.BatchNorm1d`, `nn.LayerNorm`, … |
+| Dropout | `Dropout`, `Dropout2d` | same names |
+| Convolution | `Conv1d`, `Conv2d`, `ConvTranspose1d`, `ConvTranspose2d` | same names |
+| Pooling, resampling | `MaxPool2d`, `MeanPool2d`, `Upsample*`, `Downsample*` | `nn.MaxPool2d`, `nn.AvgPool2d`, … |
+| Recurrent | `RNNCell`, `GRUCell` | same names |
+| Attention | `ScaledDotProductAttention`, `MultiHeadAttention`, `GroupedQueryAttention`, `MultiQueryAttention` | `F.scaled_dot_product_attention`, `nn.MultiheadAttention` |
+| Sequence decoding | `GreedySearchDecoder`, `BeamSearchDecoder` | none in core PyTorch |
+| Autograd | `Autograd`, `functional`, `gradcheck` | `torch.autograd` |
 
-[`models/`](models) assembles these into complete networks: MLPs, a 1-d CNN, a residual block, a
-stacked RNN classifier trained with backpropagation through time, a GRU character predictor, and
-two "scanning MLPs" that show an MLP sliding over a sequence is a convolution.
+[`models/`](models) combines these into networks:
 
-## Ideas worth a closer look
+- multilayer perceptrons
+- a 1-d convolutional network
+- a residual block, as used in ResNet
+- a stacked RNN classifier, trained with backpropagation through time
+- a GRU character predictor
+- two "scanning" MLPs, which show that sliding an MLP along a sequence is a convolution
 
-- **Strided and transposed convolutions are compositions.** Only the stride-1 layers contain
-  convolution arithmetic. Striding adds downsampling after them, and transposing adds zero
-  insertion before them. The backward passes compose in the same way.
-  ([`conv.py`](mytorch/nn/conv.py))
-- **Gradients accumulate.** In a skip connection, one array feeds two operations, so its gradient
-  is a sum. The engine keeps one slot per array and adds each contribution to it.
-  ([`gradient_buffer.py`](mytorch/autograd/gradient_buffer.py))
-- **Softmax does not need its Jacobian.** The product `(diag(a) - a aᵀ) g` simplifies to
-  `a * (g - a·g)`, which replaces a `C x C` matrix per sample with one line.
-  ([`activation.py`](mytorch/nn/activation.py))
-- **Multi-head and multi-query attention are one algorithm.** Both are grouped-query attention, with
-  as many key/value heads as query heads or with just one. Sharing a head repeats it in the forward
-  pass, so its gradient is a sum over the copies. ([`attention.py`](mytorch/nn/attention.py))
-- **CTC sums over every alignment.** The forward-backward algorithm does this without listing them,
-  and beam search has to track paths that end in a blank separately. ([`ctc.py`](mytorch/nn/ctc.py),
-  [`decoding.py`](mytorch/decoding.py))
+## How the main pieces work
 
-## Testing
+**Automatic differentiation.** The engine stores each operation with its inputs, its output and a
+function that computes its gradient. Going backward, it passes the gradient from each output to the
+inputs. An array used in several places, as in a skip connection, receives the sum of the gradients
+from all of them. ([`engine.py`](mytorch/autograd/engine.py),
+[`gradient_buffer.py`](mytorch/autograd/gradient_buffer.py))
 
-138 tests compare MyTorch with PyTorch in float64, covering outputs, input gradients and
-parameter gradients. PyTorch is needed only for the tests. Three kinds of check do not rely on it:
+**Convolution.** A kernel slides over the input and takes a weighted sum at each position. Strided
+convolution is a plain convolution followed by downsampling, and transposed convolution is
+upsampling followed by a plain convolution. The gradients compose in the same way.
+([`conv.py`](mytorch/nn/conv.py))
 
-- `gradcheck` compares the autograd primitives and the CTC gradient with finite differences.
-- Beam search with a full beam is compared with a brute-force sum over every path.
-- The scanning MLPs are compared with a plain loop that slides the MLP along the input.
+**Recurrence.** An RNN reuses one set of weights at every time step, so its gradient flows back
+through the whole sequence. The GRU adds gates that control how much of the past to keep.
+([`recurrent.py`](mytorch/nn/recurrent.py))
 
-```bash
-pip install -e ".[test]"
-```
+**CTC.** In speech recognition, the transcript does not say which audio frame each symbol belongs
+to. CTC solves this by summing over every possible alignment, using dynamic programming. Greedy and
+beam search then turn the network's per-frame output into text. ([`ctc.py`](mytorch/nn/ctc.py),
+[`decoding.py`](mytorch/decoding.py))
 
-```bash
-pytest
-```
+**Attention.** Each query is compared with every key, and the resulting weights mix the values.
+Multi-head attention does this several times in parallel. Grouped-query and multi-query attention
+share keys and values between heads, which saves parameters and memory.
+([`attention.py`](mytorch/nn/attention.py))
+
+**Optimizers.** SGD follows the gradient, optionally with momentum. Adam adapts the step size of
+each parameter, and AdamW adds decoupled weight decay. All three work with both APIs.
+([`optim/`](mytorch/optim))
 
 ## Getting started
 
-Requires Python 3.9 or later. From the repository root:
+Requires Python 3.9 or later. MyTorch depends only on NumPy, and on SciPy for the error function in
+GELU.
+
+```bash
+git clone https://github.com/KoomeMartin/Mytorch.git
+```
+
+```bash
+cd Mytorch
+```
 
 ```bash
 pip install -e .
@@ -147,57 +175,48 @@ pip install -e .
 python -m examples.train_spiral
 ```
 
+## Testing
+
+138 tests check the library, most of them by comparing outputs and gradients with PyTorch in
+float64. Others use finite differences or brute-force calculations, which do not depend on PyTorch.
+
+```bash
+pip install -e ".[test]"
+```
+
+```bash
+pytest
+```
+
 ## Repository structure
 
 ```text
 mytorch/
-├── nn/              layers and losses with hand-derived backward passes
-├── autograd/        tape, gradient buffer, primitives, gradcheck
-│   └── nn/          layers that record themselves on the tape
+├── nn/              layers and losses with hand-derived gradients
+├── autograd/        automatic differentiation engine
+│   └── nn/          layers that use the engine
 ├── optim/           SGD, Adam, AdamW
 └── decoding.py      greedy and beam search for CTC
-models/              reference models built from the layers
-examples/            one network trained with both APIs
+models/              networks built from the layers
+examples/            one classifier trained with both APIs
 tests/               comparisons with PyTorch
 scripts/             generates the figure above
 ```
 
-## Changes from the homework versions
+## Usage notes
 
-Each homework had its own copy of the shared files, so I merged them into a single version of each
-class. Consolidating and testing them together also exposed bugs, which are fixed here:
+MyTorch is written to be read and learned from, so it favours clarity over speed and runs on the CPU.
 
-| Component | Problem | Fix |
-|---|---|---|
-| `CTCLoss` | A `1e-12` added to a denominator swamped the true value on longer inputs. In a 40-frame check, the gradient had almost vanished. | Divide by the exact total |
-| `CTCLoss` | A second call reused the first batch's posteriors, and a custom blank index was ignored. | Reset the state on every call, and pass the index on |
-| `RNNPhonemeClassifier` | Hidden states from earlier batches leaked into backpropagation, and the caller's `h_0` was overwritten. | Reset the states, and copy `h_0` |
-| `Dropout` | `backward` left out the `1 / (1 - p)` scale used in `forward`. | Apply the same scale |
-| `CrossEntropyLoss` | The loss was infinite for extreme logits and wrong for soft targets. | Compute it from the log-softmax |
-| Autograd `Identity` | Returned its input array, which doubled the gradient in the middle of a network. | Return a copy |
-
-The optimizers now find every parameter in a model, including those of convolution, normalisation
-and recurrent layers. The originals handled linear layers only.
-
-## Limitations
-
-MyTorch is for learning, not for production use.
-
-- It runs on the CPU, and convolutions loop over positions in Python, so they are slow.
-- `Linear` starts with zero weights in `mytorch.nn`. Call `init_weights` before training.
-- `GRUCell` takes one unbatched time step, and the decoders take one sequence at a time.
+- `mytorch.nn.Linear` starts with zero weights. Call `init_weights` before training.
+- `GRUCell` processes one unbatched time step, and the decoders process one sequence at a time.
 - `RNNCell` averages its gradients over the batch, while `Linear` sums them.
-- `CTCLoss` works with probabilities rather than log-probabilities. Inputs of several hundred frames
-  can underflow. Its loss value is the expected divergence, not PyTorch's `-log P(target)`, but its
-  gradient is that of `-log P(target)`, summed over the batch.
+- `CTCLoss` takes probabilities rather than log-probabilities, and suits inputs of up to a few
+  hundred frames. It reports the expected divergence, so its value differs from PyTorch's, which is
+  `-log P(target)`.
 
 ## Acknowledgements
 
-The course staff of 11-785 at Carnegie Mellon University designed the assignments and the MyTorch
-structure, and provided the starter code, including the original gradient buffer. The course's
-handouts, autograders and reference outputs are not included here.
-
-If you are taking 11-785 or a similar course, please follow its academic-integrity policy and write
-your own solutions.
+MyTorch was developed in 11-785, Introduction to Deep Learning, at Carnegie Mellon University. The
+course staff designed the assignments and the library's structure, and provided the starter code.
 
 **Author:** Martin Koome
