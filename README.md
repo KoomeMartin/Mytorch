@@ -219,4 +219,4 @@ MyTorch is written to be read and learned from, so it favours clarity over speed
 MyTorch was developed in 11-785, Introduction to Deep Learning, at Carnegie Mellon University. The
 course staff designed the assignments and the library's structure, and provided the starter code.
 
-**Author:** Martin Koome
+**Author:** Martin Koome Karimi
